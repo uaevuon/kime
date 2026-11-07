@@ -89,3 +89,96 @@ fn chocolate() {
         (Key::normal(Q), "릿", ""),
     ]);
 }
+
+// 초성체(받침 글쇠만 친 낱자): 기본은 날개셋 '신세벌식 P2.ist'처럼 겹받침으로 조합한다.
+#[test]
+fn isolated_jongseong_default_composes() {
+    test_input(&[(Key::normal(C), "ㄱ", ""), (Key::normal(Q), "ㄳ", "")]);
+    test_input(&[(Key::normal(C), "ㄱ", ""), (Key::shift(Q), "ㅒ", "ㄱ")]);
+}
+
+// ShiftComposeIsolatedJongseong: 날개셋 '신세벌식 P2 + 기호 확장'처럼 윗글쇠로만 조합한다.
+fn shift_compose_addons() -> EnumSet<Addon> {
+    Addon::ComposeJongseongSsang | Addon::ShiftComposeIsolatedJongseong
+}
+
+#[test]
+fn shift_compose_isolated_jongseong() {
+    let t = |keys: &[(Key, &str, &str)]| test_input_with_addon(keys, shift_compose_addons());
+
+    // plain keys don't compose
+    t(&[(Key::normal(C), "ㄱ", ""), (Key::normal(Q), "ㅅ", "ㄱ")]);
+    t(&[(Key::normal(C), "ㄱ", ""), (Key::normal(C), "ㄱ", "ㄱ")]);
+    t(&[(Key::normal(Q), "ㅅ", ""), (Key::normal(Q), "ㅅ", "ㅅ")]);
+    t(&[(Key::normal(W), "ㄹ", ""), (Key::normal(C), "ㄱ", "ㄹ")]);
+    // Shift composes the jongseong of the same key without Shift
+    t(&[(Key::normal(C), "ㄱ", ""), (Key::shift(Q), "ㄳ", "")]);
+    t(&[(Key::normal(Q), "ㅅ", ""), (Key::shift(Q), "ㅆ", "")]);
+    t(&[(Key::normal(W), "ㄹ", ""), (Key::shift(C), "ㄺ", "")]);
+    t(&[(Key::normal(S), "ㄴ", ""), (Key::shift(D), "ㄶ", "")]);
+    // ... and the next plain key starts a new letter
+    t(&[
+        (Key::normal(C), "ㄱ", ""),
+        (Key::shift(C), "ㄲ", ""),
+        (Key::normal(Q), "ㅅ", "ㄲ"),
+    ]);
+    // ㄸ · ㅃ · ㅉ have no jongseong form: committed at once (ㄸ + ㅏ ≠ 따)
+    t(&[
+        (Key::normal(G), "ㄷ", ""),
+        (Key::shift(G), "", "ㄸ"),
+        (Key::normal(F), "ㅍ", ""),
+    ]);
+    t(&[(Key::normal(E), "ㅂ", ""), (Key::shift(E), "", "ㅃ")]);
+    t(&[(Key::normal(V), "ㅈ", ""), (Key::shift(V), "", "ㅉ")]);
+    // no composition: Shift keeps its own value
+    t(&[(Key::normal(C), "ㄱ", ""), (Key::shift(W), "ㅑ", "ㄱ")]);
+    t(&[
+        (Key::normal(C), "ㄱ", ""),
+        (Key::shift(Q), "ㄳ", ""),
+        (Key::shift(Q), "ㅒ", "ㄳ"),
+    ]);
+    t(&[
+        (Key::normal(C), "ㄱ", ""),
+        (Key::shift(Q), "ㄳ", ""),
+        (Key::normal(Backspace), "ㄱ", ""),
+    ]);
+    // jongseong inside a syllable compose as before
+    t(&[
+        (Key::normal(J), "ㅇ", ""),
+        (Key::normal(F), "아", ""),
+        (Key::normal(C), "악", ""),
+        (Key::normal(C), "앆", ""),
+    ]);
+    t(&[
+        (Key::normal(J), "ㅇ", ""),
+        (Key::normal(F), "아", ""),
+        (Key::normal(C), "악", ""),
+        (Key::normal(Q), "앇", ""),
+    ]);
+    t(&[
+        (Key::normal(J), "ㅇ", ""),
+        (Key::normal(F), "아", ""),
+        (Key::normal(C), "악", ""),
+        (Key::shift(Q), "ㅒ", "악"),
+    ]);
+}
+
+#[test]
+fn shift_compose_isolated_ssang_word_commit() {
+    // with word_commit the committed ㄸ goes to the word, not to the client
+    let mut config = default_config();
+    config.hangul.word_commit = true;
+    config
+        .hangul
+        .addons
+        .insert("sebeolsik-3sin-p2".into(), shift_compose_addons());
+    test_input_impl(
+        config,
+        InputCategory::Hangul,
+        &[
+            (Key::normal(G), "ㄷ", ""),
+            (Key::shift(G), "ㄸ", ""),
+            (Key::normal(F), "ㄸㅍ", ""),
+        ],
+    );
+}

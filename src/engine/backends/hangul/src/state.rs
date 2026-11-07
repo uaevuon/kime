@@ -70,6 +70,33 @@ impl HangulEngine {
         }
     }
 
+    /// `ShiftComposeIsolatedJongseong`: returns `false` without touching the
+    /// state when there is nothing to compose, so the key is handled as usual.
+    pub fn compose_isolated_jongseong(
+        &mut self,
+        jong: Jongseong,
+        addons: EnumSet<Addon>,
+        commit_buf: &mut String,
+    ) -> bool {
+        match self.state.compose_isolated_jong(jong, addons) {
+            None => false,
+            Some(IsolatedCompose::Jongseong) => true,
+            Some(IsolatedCompose::Choseong(cho)) => {
+                // ㄸ · ㅃ · ㅉ have no jongseong form, and an isolated
+                // choseong would take the next jungseong (ㄸ + ㅏ = 따), so
+                // the letter is committed right away.
+                self.state = CharacterState {
+                    cho: Some(cho),
+                    ..CharacterState::new()
+                };
+                self.convert_result(
+                    CharacterResult::NewCharacter(CharacterState::new()),
+                    commit_buf,
+                )
+            }
+        }
+    }
+
     pub fn key(&mut self, kv: KeyValue, addons: EnumSet<Addon>, commit_buf: &mut String) -> bool {
         let ret = match kv {
             KeyValue::Pass(pass) => {
@@ -111,6 +138,13 @@ impl HangulEngine {
 enum CharacterResult {
     Consume,
     NewCharacter(CharacterState),
+}
+
+/// Result of [`CharacterState::compose_isolated_jong`]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum IsolatedCompose {
+    Jongseong,
+    Choseong(Choseong),
 }
 
 /// 한글 글자 상태
@@ -476,9 +510,48 @@ impl CharacterState {
         }
     }
 
+    const fn is_isolated_jong(&self) -> bool {
+        self.cho.is_none() && self.jung.is_none() && self.jong.is_some()
+    }
+
+    fn compose_isolated_jong(
+        &mut self,
+        jong: Jongseong,
+        addons: EnumSet<Addon>,
+    ) -> Option<IsolatedCompose> {
+        let (None, None, Some(prev_jong)) = (self.cho, self.jung, self.jong) else {
+            return None;
+        };
+
+        // Shift is an explicit request to compose, so the ssang pairs compose
+        // without ComposeJongseongSsang/ComposeChoseongSsang.
+        if let Some(new) = prev_jong.try_add(jong, addons | Addon::ComposeJongseongSsang) {
+            self.jong = Some(new);
+            return Some(IsolatedCompose::Jongseong);
+        }
+
+        match (prev_jong.to_cho(addons), jong.to_cho(addons)) {
+            (JongToCho::Direct(prev_cho), JongToCho::Direct(cho)) => prev_cho
+                .try_add(cho, addons | Addon::ComposeChoseongSsang)
+                .map(IsolatedCompose::Choseong),
+            _ => None,
+        }
+    }
+
     pub fn jong(&mut self, jong: Jongseong, addons: EnumSet<Addon>) -> CharacterResult {
         if let Some(prev_jong) = self.jong {
-            match prev_jong.try_add(jong, addons) {
+            // ShiftComposeIsolatedJongseong: plain keys don't compose isolated
+            // jongseong (ㄱ + ㅅ = ㄱㅅ), only Shift does (see
+            // `compose_isolated_jong`).
+            let composed = if addons.contains(Addon::ShiftComposeIsolatedJongseong)
+                && self.is_isolated_jong()
+            {
+                None
+            } else {
+                prev_jong.try_add(jong, addons)
+            };
+
+            match composed {
                 Some(new) => {
                     self.jong = Some(new);
                     CharacterResult::Consume

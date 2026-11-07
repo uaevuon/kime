@@ -489,6 +489,17 @@ pub enum KeyValue {
     Pass(char),
 }
 
+impl KeyValue {
+    pub fn jongseong(self) -> Option<Jongseong> {
+        match self {
+            Self::Jongseong { jong } | Self::ChoJong { jong, .. } | Self::JungJong { jong, .. } => {
+                Some(jong)
+            }
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum KeyValuePart {
     /// Choseong

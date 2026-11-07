@@ -327,6 +327,18 @@ sebeolsik-3sin-p2:
 
 ##### DecomposeJongseongSsang
 
+##### ShiftComposeIsolatedJongseong
+
+신세벌식용. 받침 글쇠로 넣는 초성체는 윗글쇠를 함께 누른 받침 글쇠로만 겹받침을
+조합합니다 (날개셋 '신세벌식 P2 + 기호 확장'). 음절 안의 받침은 그대로 조합됩니다.
+
+```txt
+ㄱ + ㅅ = ㄱㅅ
+ㄱ + S-ㅅ = ㄳ
+ㄱ + S-ㄱ = ㄲ
+ㄷ + S-ㄷ = ㄸ
+```
+
 # 입력 모드
 
 kime에는 `Latin`/`Hangul` 입력 언어 외에 세 가지 입력 *모드*가

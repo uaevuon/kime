@@ -342,6 +342,19 @@ Same as above but work on backspace(e.g. ㄲ -> ㄱ)
 
 #### DecomposeJongseongSsang
 
+##### ShiftComposeIsolatedJongseong
+
+For the sinsebeolsik layouts. Jongseong typed on their own (초성체) only compose
+when the second key is pressed with Shift (Nalgaeset's "신세벌식 P2 + 기호 확장").
+Jongseong inside a syllable compose as usual.
+
+```txt
+ㄱ + ㅅ = ㄱㅅ
+ㄱ + S-ㅅ = ㄳ
+ㄱ + S-ㄱ = ㄲ
+ㄷ + S-ㄷ = ㄸ
+```
+
 # Input modes
 
 Besides the `Latin`/`Hangul` input categories kime has three input

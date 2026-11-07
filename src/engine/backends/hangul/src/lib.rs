@@ -5,7 +5,9 @@ mod state;
 use std::{borrow::Cow, collections::BTreeMap};
 
 use enumset::{EnumSet, EnumSetType};
-use kime_engine_backend::{InputEngineBackend, Key, KeyCode};
+use kime_engine_backend::{InputEngineBackend, Key, KeyCode, ModifierState};
+
+use crate::characters::KeyValue;
 use serde::{Deserialize, Serialize};
 
 pub use layout::{Layout, LayoutError, LAYOUT_FORMAT_VERSION};
@@ -29,6 +31,12 @@ pub enum Addon {
     TreatJongseongAsChoseong,
     /// 읅 + ㄱ = 을ㄲ
     TreatJongseongAsChoseongCompose,
+
+    /// 초성체는 윗글쇠를 함께 누른 받침 글쇠로만 겹받침을 조합 (신세벌식용)
+    /// $ㄱ + $ㅅ = ㄱㅅ
+    /// $ㄱ + S-$ㅅ = ㄳ
+    /// $ㄷ + S-$ㄷ = ㄸ
+    ShiftComposeIsolatedJongseong,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -180,6 +188,21 @@ impl InputEngineBackend for HangulEngine {
         if key.code == KeyCode::Backspace {
             self.backspace(config.addons, commit_buf)
         } else if let Some(kv) = config.layout.lookup_kv(key) {
+            if config.addons.contains(Addon::ShiftComposeIsolatedJongseong)
+                && key.state.contains(ModifierState::SHIFT)
+            {
+                let jong = config
+                    .layout
+                    .lookup_kv(Key::normal(key.code))
+                    .and_then(KeyValue::jongseong);
+
+                if let Some(jong) = jong {
+                    if self.compose_isolated_jongseong(jong, config.addons, commit_buf) {
+                        return true;
+                    }
+                }
+            }
+
             self.key(kv, config.addons, commit_buf)
         } else {
             false
