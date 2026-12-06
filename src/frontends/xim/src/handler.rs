@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use crate::pe_window::PeWindow;
 use ab_glyph::{FontArc, FontVec};
 use ahash::AHashMap;
-use kime_engine_core::{Config, InputEngine, InputResult, Key, KeyCode, ModifierState};
+use kime_engine_core::{Config, InputEngine, InputResult, ModifierState};
 use x11rb::{
     connection::Connection,
     protocol::xproto::{ConfigureNotifyEvent, KeyButMask, KeyPressEvent, KEY_PRESS_EVENT},
@@ -378,16 +378,15 @@ impl<C: HasConnection> ServerHandler<X11rbServer<C>> for KimeHandler {
             state.insert(ModifierState::SUPER);
         }
 
-        if let Some(keycode) = KeyCode::from_hardware_code(xev.detail as u16, numlock) {
-            let ret = user_ic
-                .user_data
-                .engine
-                .press_key(Key::new(keycode, state), &self.config);
-            self.process_input_result(server, user_ic, ret)
-        } else {
-            log::warn!("Unknown hardware keycode: {}", xev.detail);
-            return Ok(false);
-        }
+        // A key missing from the keycode table commits the preedit before it
+        // is passed on, as in the GTK and Qt frontends.
+        let ret = user_ic.user_data.engine.press_key_code(
+            xev.detail as u16,
+            state,
+            numlock,
+            &self.config,
+        );
+        self.process_input_result(server, user_ic, ret)
     }
 
     fn handle_destroy_ic(

@@ -792,37 +792,38 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for AppState {
 
                 if is_pressed && grab_activate {
                     let hwcode = (key + 8) as u16;
-                    if let Some(code) = KeyCode::from_hardware_code(hwcode, state.numlock) {
-                        let ret = state
-                            .engine
-                            .press_key(Key::new(code, state.mod_state), &state.config);
+                    // A key missing from the keycode table commits the preedit
+                    // before it is passed on, as in the GTK and Qt frontends.
+                    let ret = state.engine.press_key_code(
+                        hwcode,
+                        state.mod_state,
+                        state.numlock,
+                        &state.config,
+                    );
 
-                        let bypassed = state.process_input_result_v2(ret);
+                    let bypassed = state.process_input_result_v2(ret);
 
-                        if bypassed {
-                            if let Some(ref im_state) = state.im_v2 {
-                                im_state.vk_key(time, key, key_state.into());
-                            }
-                        } else {
-                            // Handle key repeat
-                            if let Some((info, ref mut press_state)) = state.repeat_state {
-                                if !press_state.is_pressing(key) {
-                                    let duration = Duration::from_millis(info.delay as u64);
-                                    if let Err(e) = state.timer.set_timeout_oneshot(duration) {
-                                        log::warn!("failed to set repeat timer: {}", e);
-                                    }
-                                    *press_state = PressState::Pressing {
-                                        pressed_at: Instant::now(),
-                                        is_repeating: false,
-                                        key,
-                                        wayland_time: time,
-                                    };
-                                    state.repeat_bypassed = false;
+                    if bypassed {
+                        if let Some(ref im_state) = state.im_v2 {
+                            im_state.vk_key(time, key, key_state.into());
+                        }
+                    } else {
+                        // Handle key repeat
+                        if let Some((info, ref mut press_state)) = state.repeat_state {
+                            if !press_state.is_pressing(key) {
+                                let duration = Duration::from_millis(info.delay as u64);
+                                if let Err(e) = state.timer.set_timeout_oneshot(duration) {
+                                    log::warn!("failed to set repeat timer: {}", e);
                                 }
+                                *press_state = PressState::Pressing {
+                                    pressed_at: Instant::now(),
+                                    is_repeating: false,
+                                    key,
+                                    wayland_time: time,
+                                };
+                                state.repeat_bypassed = false;
                             }
                         }
-                    } else if let Some(ref im_state) = state.im_v2 {
-                        im_state.vk_key(time, key, key_state.into());
                     }
                 } else if matches!(key_state, WEnum::Value(KeyState::Released)) {
                     if let Some((.., ref mut press_state)) = state.repeat_state {
@@ -1034,37 +1035,38 @@ impl Dispatch<WlKeyboard, ()> for AppState {
 
                 if is_pressed && grab_activate {
                     let hwcode = (key + 8) as u16;
-                    if let Some(code) = KeyCode::from_hardware_code(hwcode, state.numlock) {
-                        let ret = state
-                            .engine
-                            .press_key(Key::new(code, state.mod_state), &state.config);
+                    // A key missing from the keycode table commits the preedit
+                    // before it is passed on, as in the GTK and Qt frontends.
+                    let ret = state.engine.press_key_code(
+                        hwcode,
+                        state.mod_state,
+                        state.numlock,
+                        &state.config,
+                    );
 
-                        let bypassed = state.process_input_result_v1(ret);
+                    let bypassed = state.process_input_result_v1(ret);
 
-                        if bypassed {
-                            if let WEnum::Value(ks) = key_state {
-                                state.key_v1(time, key, ks);
-                            }
-                        } else {
-                            // Handle key repeat
-                            if let Some((info, ref mut press_state)) = state.repeat_state {
-                                if !press_state.is_pressing(key) {
-                                    let duration = Duration::from_millis(info.delay as u64);
-                                    if let Err(e) = state.timer.set_timeout_oneshot(duration) {
-                                        log::warn!("failed to set repeat timer: {}", e);
-                                    }
-                                    *press_state = PressState::Pressing {
-                                        pressed_at: Instant::now(),
-                                        is_repeating: false,
-                                        key,
-                                        wayland_time: time,
-                                    };
-                                    state.repeat_bypassed = false;
+                    if bypassed {
+                        if let WEnum::Value(ks) = key_state {
+                            state.key_v1(time, key, ks);
+                        }
+                    } else {
+                        // Handle key repeat
+                        if let Some((info, ref mut press_state)) = state.repeat_state {
+                            if !press_state.is_pressing(key) {
+                                let duration = Duration::from_millis(info.delay as u64);
+                                if let Err(e) = state.timer.set_timeout_oneshot(duration) {
+                                    log::warn!("failed to set repeat timer: {}", e);
                                 }
+                                *press_state = PressState::Pressing {
+                                    pressed_at: Instant::now(),
+                                    is_repeating: false,
+                                    key,
+                                    wayland_time: time,
+                                };
+                                state.repeat_bypassed = false;
                             }
                         }
-                    } else if let WEnum::Value(ks) = key_state {
-                        state.key_v1(time, key, ks);
                     }
                 } else if matches!(key_state, WEnum::Value(KeyState::Released)) {
                     if let Some((.., ref mut press_state)) = state.repeat_state {
