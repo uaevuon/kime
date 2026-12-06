@@ -337,6 +337,12 @@ impl<C: HasConnection> ServerHandler<X11rbServer<C>> for KimeHandler {
         user_ic: &mut xim::UserInputContext<Self::InputContextData>,
     ) -> Result<String, xim::ServerError> {
         log::trace!("reset_ic");
+        // Clients such as Wine reset the IC when they lose focus, and the hanja
+        // candidate window takes it: resetting would close that window.
+        // `handle_unset_focus` skips the reset for the same reason.
+        if !user_ic.user_data.engine_ready {
+            return Ok(String::new());
+        }
         self.reset(server, user_ic).map(|_| String::new())
     }
 

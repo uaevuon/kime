@@ -169,6 +169,17 @@ impl KimeXim {
             .env("LD_LIBRARY_PATH", envs::ld_library_path())
             .env("XDG_CONFIG_HOME", xdg_config_home)
             .env("RUST_BACKTRACE", "1")
+            // Hanja mode spawns `kime-candidate-window` via PATH: use the local
+            // build, drawn with software GL.
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    paths::target_dir().display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .env("LIBGL_ALWAYS_SOFTWARE", "1")
             .args(["--log", "debug"])
             .stdout(Stdio::null())
             .stderr(logfile);

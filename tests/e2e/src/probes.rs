@@ -343,6 +343,15 @@ impl XimProbe {
 /// Spawn the XIM client with `XMODIFIERS=@im=kime`, retrying while the XIM
 /// server is still registering (XOpenIM has no retry of its own).
 pub fn spawn_xim_client(x: &XvfbSession, scratch: &ScratchDir) -> Result<XimProbe> {
+    spawn_xim_client_with_env(x, scratch, &[])
+}
+
+/// [`spawn_xim_client`] with extra environment for the client.
+pub fn spawn_xim_client_with_env(
+    x: &XvfbSession,
+    scratch: &ScratchDir,
+    extra_env: &[(&str, &str)],
+) -> Result<XimProbe> {
     let bin = cc::xim_client()?;
     let out = scratch.file("xim-buffer.txt");
     let log = scratch.file("xim-client.log");
@@ -353,6 +362,7 @@ pub fn spawn_xim_client(x: &XvfbSession, scratch: &ScratchDir) -> Result<XimProb
         let mut cmd = clean_cmd(&bin);
         cmd.env("DISPLAY", x.display())
             .env("XMODIFIERS", "@im=kime")
+            .envs(extra_env.iter().copied())
             .arg(&out)
             .stdout(Stdio::null())
             .stderr(logfile);
