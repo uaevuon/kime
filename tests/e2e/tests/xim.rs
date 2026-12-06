@@ -252,3 +252,89 @@ fn x03_783_gtk3_xim_client_commits() {
         );
     assert!(kime_xim.alive(), "kime-xim died during the test");
 }
+
+/// X-04: a client that resets its IC when it loses focus — Wine does — keeps
+/// the hanja candidate window open, and the chosen hanja is committed.
+///
+/// The candidate window takes focus, so Wine sends `ResetIc` right after the
+/// hanja key. kime-xim reset the engine on it, which closed the window as soon
+/// as it appeared. `UnsetIcFocus` already skipped the reset while the engine
+/// waits for the window; `ResetIc` now does the same.
+#[test]
+#[ignore = "e2e: spawns Xvfb, kime-xim and kime-candidate-window; run with --ignored"]
+fn x04_reset_on_focus_out_keeps_candidate() {
+    let scratch = ScratchDir::new("x04_reset_on_focus_out");
+    let x = XvfbSession::new(&scratch).expect("start Xvfb");
+    let xdg = kime::write_config(&scratch, kime::HANGUL_CONFIG).expect("write kime config");
+    let mut kime_xim = KimeXim::spawn(&x.display(), &xdg, &scratch).expect("start kime-xim");
+    let probe =
+        probes::spawn_xim_client_with_env(&x, &scratch, &[("XIM_CLIENT_RESET_ON_FOCUS_OUT", "1")])
+            .expect("start xim_client");
+
+    // Compose 한, then the hanja key (Control_R in the default config).
+    x.type_text("gks").expect("type gks");
+    x.key("Control_R").expect("press Control_R");
+    proc::wait_until(
+        "kime-candidate-window child of kime-xim",
+        Duration::from_secs(15),
+        || !candidate_children(kime_xim.pid()).is_empty(),
+    )
+    .expect("hanja candidate window did not spawn");
+    let child = candidate_children(kime_xim.pid())[0];
+
+    // The window takes focus; the client resets its IC on the focus loss.
+    // `--onlyvisible`: winit also creates an unmapped window of that name,
+    // which cannot take focus.
+    let popup = x
+        .xdotool(&[
+            "search",
+            "--sync",
+            "--onlyvisible",
+            "--name",
+            "kime-candidate",
+        ])
+        .expect("find the candidate window");
+    let popup = popup.lines().next().unwrap_or_default().to_string();
+    x.xdotool(&["windowfocus", "--sync", &popup])
+        .expect("focus the candidate window");
+    proc::wait_for_line(&kime_xim.log, &["<-: ResetIc"], Duration::from_secs(10))
+        .expect("client reset its IC on focus loss");
+    proc::sleep_ms(500);
+    assert!(
+        candidate_children(kime_xim.pid()).contains(&child),
+        "ResetIc closed the hanja candidate window"
+    );
+
+    // Pick the first candidate, then return focus to the client.
+    // egui only takes a click on a button it has seen hovered in an earlier frame.
+    x.xdotool(&["mousemove", "--window", &popup, "65", "18"])
+        .expect("hover the first candidate");
+    proc::sleep_ms(300);
+    x.xdotool(&["click", "1"])
+        .expect("click the first candidate");
+    // kime-xim picks the hanja up (and reaps the window) on SetIcFocus.
+    proc::sleep_ms(300);
+    x.focus_window("ximprobe").expect("refocus the client");
+    proc::wait_until(
+        &format!("a hanja in the buffer (last: {:?})", probe.out.read()),
+        Duration::from_secs(10),
+        || {
+            probe
+                .out
+                .read()
+                .chars()
+                .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c))
+        },
+    )
+    .expect("chosen hanja was not committed");
+    assert!(
+        !candidate_children(kime_xim.pid()).contains(&child),
+        "candidate window was not closed and reaped after the pick"
+    );
+
+    assert!(
+        kime_xim.alive(),
+        "kime-xim died during the test; log tail:\n{}",
+        proc::tail(&kime_xim.log)
+    );
+}

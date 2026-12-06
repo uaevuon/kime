@@ -1,4 +1,7 @@
-/* Minimal XIM client: PreeditNothing|StatusNothing, prints committed UTF-8 to out file. */
+/* Minimal XIM client: PreeditNothing|StatusNothing, prints committed UTF-8 to out file.
+ * With XIM_CLIENT_RESET_ON_FOCUS_OUT set it follows focus like Wine: on
+ * FocusOut it resets the IC (keeping what the reset returns) and unsets focus,
+ * on FocusIn it sets focus again. */
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
 #include <locale.h>
@@ -24,6 +27,7 @@ int main(int argc, char **argv) {
     if (!ic) { fprintf(stderr, "XCreateIC failed\n"); return 3; }
     FILE *out = fopen(outpath, "w");
     if (!out) return 4;
+    int reset_on_focus_out = getenv("XIM_CLIENT_RESET_ON_FOCUS_OUT") != NULL;
     char buf[128];
     KeySym ks;
     Status st;
@@ -36,6 +40,16 @@ int main(int argc, char **argv) {
             fprintf(stderr, "READY\n");
             fflush(stderr);
         }
+        if (reset_on_focus_out && ev.type == FocusOut) {
+            char *s = Xutf8ResetIC(ic);
+            if (s) {
+                fprintf(out, "%s", s);
+                fflush(out);
+                XFree(s);
+            }
+            XUnsetICFocus(ic);
+        }
+        if (reset_on_focus_out && ev.type == FocusIn) XSetICFocus(ic);
         if (XFilterEvent(&ev, None)) continue;
         if (ev.type == KeyPress) {
             int n = Xutf8LookupString(ic, &ev.xkey, buf, sizeof(buf) - 1, &ks, &st);
