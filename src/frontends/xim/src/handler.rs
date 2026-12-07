@@ -158,7 +158,6 @@ impl KimeHandler {
     ) -> Result<(), xim::ServerError> {
         user_ic.user_data.engine.clear_preedit();
 
-        self.clear_preedit(server, user_ic)?;
         self.commit(server, user_ic)?;
 
         user_ic.user_data.engine.reset();
@@ -176,10 +175,6 @@ impl KimeHandler {
 
         if ret.contains(InputResult::LANGUAGE_CHANGED) {
             user_ic.user_data.engine.update_layout_state().ok();
-        }
-
-        if !ret.contains(InputResult::HAS_PREEDIT) {
-            self.clear_preedit(server, user_ic)?;
         }
 
         if ret.contains(InputResult::HAS_COMMIT) {
@@ -201,6 +196,8 @@ impl KimeHandler {
 
         if ret.contains(InputResult::HAS_PREEDIT) {
             self.preedit(server, user_ic)?;
+        } else {
+            self.clear_preedit(server, user_ic)?;
         }
 
         user_ic.user_data.engine_ready = !ret.contains(InputResult::NOT_READY);
@@ -238,8 +235,10 @@ impl KimeHandler {
         server: &mut X11rbServer<C>,
         user_ic: &mut xim::UserInputContext<KimeData>,
     ) -> Result<(), xim::ServerError> {
-        self.clear_preedit(server, user_ic)?;
-        self.commit_text(server, user_ic)
+        // Commit before ending the preedit: Wine closes its IME on PreeditDone,
+        // and a commit that arrives after it can be lost (`한거지` + Enter sent `한거`).
+        self.commit_text(server, user_ic)?;
+        self.clear_preedit(server, user_ic)
     }
 
     fn commit_text<C: HasConnection>(

@@ -287,4 +287,9 @@ fn x05_preedit_stays_open_across_syllables() {
 
     let log = std::fs::read_to_string(&kime_xim.log).expect("read kime-xim log");
     assert_eq!(log.matches("->: PreeditDone").count(), 1, "{log}");
+    // Wine drops a commit that arrives after PreeditDone (`글` lost on Return).
+    assert!(
+        log.rfind("->: Commit") < log.rfind("->: PreeditDone"),
+        "last syllable must be committed before PreeditDone: {log}"
+    );
 }
