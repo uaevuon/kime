@@ -252,3 +252,39 @@ fn x03_783_gtk3_xim_client_commits() {
         );
     assert!(kime_xim.alive(), "kime-xim died during the test");
 }
+
+/// X-05: a syllable boundary must not end the preedit of a `PREEDIT_CALLBACKS`
+/// client. Wine answers `PreeditDone` with a late `XmbResetIC` that eats the
+/// next syllable's initial. Only the final Return may end the preedit.
+#[test]
+#[ignore = "e2e: spawns Xvfb, kime-xim and a GTK3 app; run with --ignored"]
+fn x05_preedit_stays_open_across_syllables() {
+    let scratch = ScratchDir::new("x05_preedit");
+    let x = XvfbSession::new(&scratch).expect("start Xvfb");
+    let xdg = kime::write_config(&scratch, kime::HANGUL_CONFIG).expect("write kime config");
+    let kime_xim = KimeXim::spawn(&x.display(), &xdg, &scratch).expect("start kime-xim");
+    let probe = probes::spawn_gtk_probe_x11(
+        &x,
+        &[
+            ("GTK_IM_MODULE".into(), "xim".into()),
+            ("XMODIFIERS".into(), "@im=kime".into()),
+        ],
+        &probes::GtkProbeOpts {
+            gtk_major: 3,
+            textview: false,
+        },
+        &scratch,
+    )
+    .expect("start gtk3 probe over XIM");
+    x.focus_window(probes::PROBE_TITLE).expect("focus probe");
+
+    x.type_text("gksrmf").expect("type gksrmf");
+    x.key("Return").expect("press Return");
+    probe
+        .buffer
+        .wait_for("한글", Duration::from_secs(15))
+        .expect("committed 한글");
+
+    let log = std::fs::read_to_string(&kime_xim.log).expect("read kime-xim log");
+    assert_eq!(log.matches("->: PreeditDone").count(), 1, "{log}");
+}

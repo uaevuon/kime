@@ -183,7 +183,19 @@ impl KimeHandler {
         }
 
         if ret.contains(InputResult::HAS_COMMIT) {
-            self.commit(server, user_ic)?;
+            // If composition goes on, a PREEDIT_CALLBACKS client must not see a
+            // PreeditDone: Wine answers it with a late ResetIc that eats the next
+            // preedit. The following PreeditDraw replaces the text instead.
+            if ret.contains(InputResult::HAS_PREEDIT)
+                && user_ic
+                    .ic
+                    .input_style()
+                    .contains(InputStyle::PREEDIT_CALLBACKS)
+            {
+                self.commit_text(server, user_ic)?;
+            } else {
+                self.commit(server, user_ic)?;
+            }
             user_ic.user_data.engine.clear_commit();
         }
 
@@ -227,6 +239,14 @@ impl KimeHandler {
         user_ic: &mut xim::UserInputContext<KimeData>,
     ) -> Result<(), xim::ServerError> {
         self.clear_preedit(server, user_ic)?;
+        self.commit_text(server, user_ic)
+    }
+
+    fn commit_text<C: HasConnection>(
+        &mut self,
+        server: &mut X11rbServer<C>,
+        user_ic: &mut xim::UserInputContext<KimeData>,
+    ) -> Result<(), xim::ServerError> {
         let s = user_ic.user_data.engine.commit_str();
         if !s.is_empty() {
             server.commit(&user_ic.ic, s)?;
